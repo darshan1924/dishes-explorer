@@ -6,7 +6,8 @@ const path = require('node:path');
 
 const PORT = Number(process.env.PORT) || 3000;
 const HOST = process.env.HOST || '127.0.0.1';
-const PUBLIC_DIR = path.resolve(__dirname, 'public');
+const STATIC_DIR = path.resolve(__dirname);
+const STATIC_FILES = new Set(['/index.html', '/styles.css', '/app.js']);
 const MAX_SAMPLE_ISSUES = 50;
 
 const REQUIRED_FIELDS = [
@@ -611,13 +612,13 @@ function serveStatic(reqPath, res) {
     return;
   }
 
-  const filePath = path.resolve(PUBLIC_DIR, `.${decoded}`);
-  if (filePath !== PUBLIC_DIR && !filePath.startsWith(PUBLIC_DIR + path.sep)) {
-    res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' });
-    res.end('Forbidden');
+  if (!STATIC_FILES.has(decoded)) {
+    res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+    res.end('Not Found');
     return;
   }
 
+  const filePath = path.join(STATIC_DIR, decoded.slice(1));
   fs.stat(filePath, (err, stat) => {
     if (err || !stat.isFile()) {
       res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });

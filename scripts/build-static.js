@@ -4,7 +4,6 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const ROOT = path.resolve(__dirname, '..');
-const PUBLIC_DIR = path.join(ROOT, 'public');
 const DIST_DIR = path.join(ROOT, 'dist');
 const DATA_DIR = path.join(ROOT, 'twiggy_genie_v1');
 
@@ -15,9 +14,17 @@ function ensureDir(dir) {
 function build() {
   const dishesSrc = path.join(DATA_DIR, 'dishes.json');
   const restaurantsSrc = path.join(DATA_DIR, 'restaurants.json');
+  const siteFiles = ['index.html', 'styles.css', 'app.js'];
 
   if (!fs.existsSync(dishesSrc)) {
     throw new Error(`Missing required dataset file: ${dishesSrc}`);
+  }
+
+  for (const file of siteFiles) {
+    const source = path.join(ROOT, file);
+    if (!fs.existsSync(source)) {
+      throw new Error(`Missing required site file: ${source}`);
+    }
   }
 
   // Validate dishes.json is parseable JSON before copying
@@ -32,8 +39,8 @@ function build() {
   ensureDir(path.join(DIST_DIR, 'data'));
 
   // Copy static frontend assets
-  for (const file of ['index.html', 'styles.css', 'app.js']) {
-    fs.copyFileSync(path.join(PUBLIC_DIR, file), path.join(DIST_DIR, file));
+  for (const file of siteFiles) {
+    fs.copyFileSync(path.join(ROOT, file), path.join(DIST_DIR, file));
   }
 
   // Copy dishes.json unchanged

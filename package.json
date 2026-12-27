@@ -1,7 +1,7 @@
 {
   "name": "dishes-explorer",
   "version": "1.0.0",
-  "description": "Zero-dependency Node.js server and web UI to search, filter, and summarize the Twiggy Genie dishes.json dataset.",
+  "description": "Zero-dependency static site for exploring the Twiggy Genie dishes dataset, deployable to GitHub Pages.",
   "main": "server.js",
   "scripts": {
     "build": "node scripts/build-static.js",

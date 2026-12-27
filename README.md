@@ -1,6 +1,6 @@
 # Dishes Explorer
 
-A zero-dependency Dishes Explorer for `twiggy_genie_v1/dishes.json` (enriched with restaurant names, cities, cuisines, and open status from `restaurants.json`). Runs purely as a **static site** on Cloudflare Pages, GitHub Pages, or Netlify — and also includes a local Node.js server (`server.js`).
+A zero-dependency static Dishes Explorer for `twiggy_genie_v1/dishes.json`, enriched with restaurant names, cities, cuisines, and open status from `restaurants.json`. It deploys to **GitHub Pages** and includes an optional local Node.js server (`server.js`).
 
 ## Features
 
@@ -23,7 +23,7 @@ Requires **Node.js 18+** (no `npm install` needed — zero external dependencies
 node server.js
 ```
 
-Open [http://127.0.0.1:3000](http://127.0.0.1:3000).
+Open [http://127.0.0.1:3000](http://127.0.0.1:3000). The local server provides the optional API endpoints listed below; the GitHub Pages deployment is static and does not run a server.
 
 *(On Windows PowerShell where `npm.ps1` is blocked by execution policy, use `node server.js` or `npm.cmd start`.)*
 
@@ -33,43 +33,27 @@ Open [http://127.0.0.1:3000](http://127.0.0.1:3000).
 node scripts/build-static.js
 ```
 
-This copies `public/{index.html,styles.css,app.js}`, `twiggy_genie_v1/dishes.json`, a sanitized `restaurants.json` (without `description`), and `.nojekyll` into `dist/` using relative `./data/` paths so it works on root domains and subpaths (such as GitHub Pages `/dishes-explorer/`).
+This copies the root-level `index.html`, `styles.css`, and `app.js`, `twiggy_genie_v1/dishes.json`, a sanitized `restaurants.json` (without `description`), and `.nojekyll` into `dist/`. Relative asset and data paths make it work from the GitHub Pages project subpath (`/dishes-explorer/`).
 
-## Free Static Hosting (No Lock-In)
+## GitHub Pages Deployment
 
-### Cloudflare Pages (Recommended)
-1. Push this repo to GitHub (`main`).
-2. Go to Cloudflare Dashboard → **Workers & Pages** → **Create** → **Pages** → **Connect to Git**.
-3. Select `darshan1924/dishes-explorer` and set:
-   - **Production branch:** `main`
-   - **Build command:** `node scripts/build-static.js`
-   - **Build output directory:** `dist`
-4. Click **Save and Deploy** — live at `https://<project>.pages.dev`.
-
-### GitHub Pages (Backup)
-1. On GitHub, open **Settings** → **Pages** → **Build and deployment** → **Source: GitHub Actions**.
-2. Push to `main` (or trigger the **Deploy Dishes Explorer to GitHub Pages** workflow in the **Actions** tab).
-3. `.github/workflows/pages.yml` builds `dist/` and deploys it to `https://darshan1924.github.io/dishes-explorer/`.
-
-### Netlify (Backup)
-Import the repo in Netlify — `netlify.toml` is preconfigured (`node scripts/build-static.js` → `dist`).
+1. In the GitHub repository, open **Settings → Pages** and set **Build and deployment → Source** to **GitHub Actions**.
+2. Push to `main`, or manually run **Deploy Dishes Explorer to GitHub Pages** from the **Actions** tab. The workflow builds `dist/` and deploys it using GitHub's Pages actions.
+3. The site will be available at `https://darshan1924.github.io/dishes-explorer/`.
 
 ## Project Structure
 
 ```text
 .
-├── scripts/build-static.js      # Builds self-contained static site into dist/
-├── public/
-│   ├── index.html               # App layout (relative ./ asset paths)
-│   ├── styles.css               # Responsive light theme styling
-│   └── app.js                   # Client loader, validator, filter/sort/stats engine
-├── server.js                    # Optional zero-dependency local Node server & API
-├── api/index.js & vercel.json   # Optional Vercel serverless adapter
-├── netlify.toml                 # Netlify static build config
+├── index.html                   # App layout (relative asset paths)
+├── styles.css                   # Responsive light theme styling
+├── app.js                       # Client-side loading, validation, filters and rendering
+├── scripts/build-static.js      # Builds the GitHub Pages bundle into dist/
 ├── .github/workflows/pages.yml  # GitHub Pages CI/CD workflow
+├── server.js                    # Optional local Node.js server and API
 ├── package.json                 # build / start / dev scripts
-├── .gitignore                   # Ignores node_modules/, dist/, .vercel/, env/logs
-└── twiggy_genie_v1/             # Original dataset (left untouched)
+├── .gitignore                   # Ignores dependencies, generated output, env/logs
+└── twiggy_genie_v1/             # Original dataset
 ```
 
 ## Optional Local Server Endpoints (`node server.js`)
