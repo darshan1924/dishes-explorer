@@ -1,64 +1,75 @@
 # Dishes Explorer
 
-A zero-dependency static Dishes Explorer for `twiggy_genie_v1/dishes.json`, enriched with restaurant names, cities, cuisines, and open status from `restaurants.json`. It deploys to **GitHub Pages** and includes an optional local Node.js server (`server.js`).
+Explore 3,000 dishes from the Twiggy Genie dataset with fast, shareable search and filters. This zero-dependency web app is built for **GitHub Pages**: the browser loads a static bundle, so deployment needs no hosted server or third-party platform.
 
-## Features
+**Live site:** [darshan1924.github.io/dishes-explorer](https://darshan1924.github.io/dishes-explorer/)
+**System design:** [ARCHITECTURE.md](./ARCHITECTURE.md)
 
-- **Search** across dish name, dish ID, restaurant name, restaurant ID, city, and cuisine (press `/` to focus search).
-- **Filters**:
-  - `veg_type`: All, Veg, Egg, Non-veg
-  - `jain_friendly`: Any, Jain only, Non-Jain
-  - **Max price**: Range slider (`step="1"`) and numeric input (`₹92`–`₹706`)
-  - **Allergens**: Multi-select chips (`dairy`, `egg`, `gluten`, `peanut`, `shellfish`, `soy`, `tree_nut`) with **Exclude** (default) or **Contain** mode
-  - **City** and **Open restaurants only** filters (when `restaurants.json` is available)
-- **Live summary stats**: Matching dish & restaurant counts, average price and range, average rating and prep time, Jain-friendly count/percentage, allergen-free count, and a proportional veg/egg/non-veg breakdown bar.
-- **Sorting, views & pagination**: Sort by ID, rating (high/low), price (low/high), prep time (fastest/slowest), or name; switch between Grid and Table views; paginate (`24` / `48` / `96` per page); shareable URL query state.
-- **Validation, Data Notes & error states**: Validates `dishes.json` for missing/invalid fields, non-object entries, and duplicate IDs; handles empty or malformed `allergens` arrays safely; displays a clear error card with a **Retry loading** button if `dishes.json` fails to load; renders all dataset text safely via `textContent` and ignores restaurant `description` fields (dataset notes flag prompt injections).
+## What you can do
 
-## Local Development
+- Search dishes and restaurants by name, ID, city, or cuisine.
+- Filter by diet, Jain-friendly status, price, allergens, city, and restaurant open status.
+- Compare live counts, price and rating summaries, prep times, and diet mix.
+- Sort results, switch between grid and table views, and choose page size.
+- Share a URL that preserves your current filters, sort, and page.
+- Review data validation warnings and safely handle incomplete dataset entries.
 
-Requires **Node.js 18+** (no `npm install` needed — zero external dependencies).
+## Run locally
+
+Requires **Node.js 18 or later**. No package installation is needed.
 
 ```bash
 node server.js
 ```
 
-Open [http://127.0.0.1:3000](http://127.0.0.1:3000). The local server provides the optional API endpoints listed below; the GitHub Pages deployment is static and does not run a server.
+Then open [http://127.0.0.1:3000](http://127.0.0.1:3000). This starts the optional local server and API; the GitHub Pages app itself runs entirely as a static site.
 
-*(On Windows PowerShell where `npm.ps1` is blocked by execution policy, use `node server.js` or `npm.cmd start`.)*
-
-### Build Static Bundle (`dist/`)
+To build the deployable bundle locally:
 
 ```bash
 node scripts/build-static.js
 ```
 
-This copies the root-level `index.html`, `styles.css`, and `app.js`, `twiggy_genie_v1/dishes.json`, a sanitized `restaurants.json` (without `description`), and `.nojekyll` into `dist/`. Relative asset and data paths make it work from the GitHub Pages project subpath (`/dishes-explorer/`).
+The build creates `dist/` with the site assets, dishes data, a sanitized restaurant dataset, and `.nojekyll`. `dist/` is generated output and is not committed.
 
-## GitHub Pages Deployment
+## Deploy to GitHub Pages
 
-1. In the GitHub repository, open **Settings → Pages** and set **Build and deployment → Source** to **GitHub Actions**.
-2. Push to `main`, or manually run **Deploy Dishes Explorer to GitHub Pages** from the **Actions** tab. The workflow builds `dist/` and deploys it using GitHub's Pages actions.
-3. The site will be available at `https://darshan1924.github.io/dishes-explorer/`.
+1. In repository **Settings → Pages**, set the source to **GitHub Actions**.
+2. Push to `main`, or manually run **Deploy Dishes Explorer to GitHub Pages** in the **Actions** tab.
+3. The workflow builds `dist/` and publishes it to [the live site](https://darshan1924.github.io/dishes-explorer/).
 
-## Project Structure
+## Project map
 
-```text
-.
-├── index.html                   # App layout (relative asset paths)
-├── styles.css                   # Responsive light theme styling
-├── app.js                       # Client-side loading, validation, filters and rendering
-├── scripts/build-static.js      # Builds the GitHub Pages bundle into dist/
-├── .github/workflows/pages.yml  # GitHub Pages CI/CD workflow
-├── server.js                    # Optional local Node.js server and API
-├── package.json                 # build / start / dev scripts
-├── .gitignore                   # Ignores dependencies, generated output, env/logs
-└── twiggy_genie_v1/             # Original dataset
-```
+| Path | Purpose |
+| --- | --- |
+| [`index.html`](./index.html) | Accessible app layout and UI controls |
+| [`styles.css`](./styles.css) | Responsive presentation |
+| [`app.js`](./app.js) | Browser-side data loading, validation, filtering, URL state, and rendering |
+| [`twiggy_genie_v1/`](./twiggy_genie_v1/) | Source dataset files |
+| [`scripts/build-static.js`](./scripts/build-static.js) | Creates the GitHub Pages bundle in `dist/` |
+| [`.github/workflows/pages.yml`](./.github/workflows/pages.yml) | Builds and deploys the site on pushes to `main` |
+| [`server.js`](./server.js) | Optional zero-dependency local server and JSON API |
 
-## Optional Local Server Endpoints (`node server.js`)
+For component responsibilities, data flow, validation, security boundaries, and deployment details, see [ARCHITECTURE.md](./ARCHITECTURE.md).
 
-- `GET /health` — Health check (`{ ok, dishes, validationValid }`)
-- `GET /data/dishes.json` — Raw `dishes.json`
-- `GET /data/restaurants.json` — Sanitized `restaurants.json` (no `description`)
-- `GET /api/meta`, `GET /api/validation`, `GET /api/dishes`, `POST /api/reload` — Server-side API routes
+## Dataset and safety notes
+
+The app joins dishes to restaurant names, cities, cuisines, and open status using their restaurant IDs. The static build omits restaurant `description` fields; the dataset notes identify descriptions containing prompt-injection text. Dataset values are treated as data and rendered as text, not as markup or instructions.
+
+The dataset includes quirks such as `spice_level: 0`, empty allergen arrays, and repeated dish names. Dish IDs are unique; the app validates required fields and duplicate IDs and reports issues rather than assuming every record is well-formed.
+
+## Optional local API
+
+When `node server.js` is running:
+
+| Endpoint | Purpose |
+| --- | --- |
+| `GET /health` | Dataset health and validation status |
+| `GET /data/dishes.json` | Raw dishes dataset |
+| `GET /data/restaurants.json` | Sanitized restaurant data |
+| `GET /api/meta` | Dataset metadata |
+| `GET /api/validation` | Dish validation report |
+| `GET /api/dishes` | Filtered, sorted, paginated results and summary stats |
+| `POST /api/reload` | Reload data from disk |
+
+These server endpoints are for local use; GitHub Pages does not run Node.js or provide this API.
