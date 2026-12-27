@@ -63,8 +63,10 @@ $env:PORT = 4000; node server.js
 ```text
 .
 ├── server.js            # Zero-dependency Node HTTP server & JSON API
+├── api/index.js         # Vercel serverless entry point (reuses server.js)
+├── vercel.json          # Vercel routing & dataset bundling config
 ├── package.json         # Project metadata & start scripts
-├── .gitignore           # Ignores node_modules, env files, logs, OS files
+├── .gitignore           # Ignores node_modules, .vercel, env files, logs, OS files
 ├── README.md            # Setup and usage instructions
 ├── public/
 │   ├── index.html       # App layout
@@ -72,6 +74,11 @@ $env:PORT = 4000; node server.js
 │   └── app.js           # Client state, live stats, filtering, grid/table views
 └── twiggy_genie_v1/     # Original dataset (left untouched)
 ```
+
+## Deploying to Vercel
+
+1. Log in (first time only): `npx vercel login`
+2. Deploy to production: `npx vercel --prod` (or import the GitHub repo in the Vercel dashboard; `vercel.json` is preconfigured to serve `public/` and route `/api/*` and `/health` to `api/index.js` with `twiggy_genie_v1/*.json` bundled).
 
 ## Dataset Snapshot (`twiggy_genie_v1/dishes.json`)
 

@@ -39,6 +39,8 @@ function resolveDataDir() {
   const candidates = [
     path.resolve(__dirname, 'twiggy_genie_v1'),
     path.resolve(__dirname),
+    path.resolve(process.cwd(), 'twiggy_genie_v1'),
+    path.resolve(process.cwd()),
   ];
   for (const dir of candidates) {
     if (fs.existsSync(path.join(dir, 'dishes.json'))) {
@@ -634,11 +636,11 @@ function serveStatic(reqPath, res) {
   });
 }
 
-function createServer(initialDataset, options = {}) {
+function createRequestHandler(initialDataset, options = {}) {
   let state = initialDataset;
   const dataDir = options.dataDir || initialDataset.dataDir;
 
-  return http.createServer((req, res) => {
+  return (req, res) => {
     const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
 
     if (url.pathname === '/api/reload' && req.method === 'POST') {
@@ -715,7 +717,11 @@ function createServer(initialDataset, options = {}) {
     }
 
     serveStatic(url.pathname, res);
-  });
+  };
+}
+
+function createServer(initialDataset, options = {}) {
+  return http.createServer(createRequestHandler(initialDataset, options));
 }
 
 if (require.main === module) {
@@ -764,5 +770,6 @@ module.exports = {
   tryLoadDataset,
   filterAndSortDishes,
   computeStats,
+  createRequestHandler,
   createServer,
 };

@@ -1,6 +1,9 @@
 # Dependencies
 node_modules/
 
+# Deployment
+.vercel/
+
 # Environment & secrets
 .env
 .env.*
