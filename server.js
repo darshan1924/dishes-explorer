@@ -671,6 +671,48 @@ function createRequestHandler(initialDataset, options = {}) {
       return;
     }
 
+    if (url.pathname === '/data/dishes.json') {
+      const dishesPath = path.join(dataDir, 'dishes.json');
+      if (!fs.existsSync(dishesPath)) {
+        sendJson(res, 404, { error: { code: 'FILE_NOT_FOUND', message: 'dishes.json not found' } });
+        return;
+      }
+      res.writeHead(200, {
+        'Content-Type': 'application/json; charset=utf-8',
+        'Cache-Control': 'no-store',
+        'X-Content-Type-Options': 'nosniff',
+      });
+      fs.createReadStream(dishesPath).pipe(res);
+      return;
+    }
+
+    if (url.pathname === '/data/restaurants.json') {
+      const restPath = path.join(dataDir, 'restaurants.json');
+      if (!fs.existsSync(restPath)) {
+        sendJson(res, 404, { error: { code: 'FILE_NOT_FOUND', message: 'restaurants.json not found' } });
+        return;
+      }
+      try {
+        const rawRest = JSON.parse(fs.readFileSync(restPath, 'utf8'));
+        const sanitized = Array.isArray(rawRest)
+          ? rawRest.map((r) => ({
+              id: r.id,
+              name: r.name,
+              city: r.city,
+              cuisine: r.cuisine,
+              rating: r.rating,
+              open_hours: r.open_hours,
+              is_open: r.is_open,
+              price_band: r.price_band,
+            }))
+          : [];
+        sendJson(res, 200, sanitized);
+      } catch {
+        sendJson(res, 500, { error: { code: 'INVALID_JSON', message: 'Invalid restaurants.json' } });
+      }
+      return;
+    }
+
     if (url.pathname === '/api/meta') {
       if (!state.loaded) {
         sendJson(res, 503, { error: state.error });

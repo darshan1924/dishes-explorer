@@ -4,6 +4,7 @@
   "description": "Zero-dependency Node.js server and web UI to search, filter, and summarize the Twiggy Genie dishes.json dataset.",
   "main": "server.js",
   "scripts": {
+    "build": "node scripts/build-static.js",
     "start": "node server.js",
     "dev": "node --watch server.js"
   },

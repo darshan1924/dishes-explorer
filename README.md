@@ -1,92 +1,80 @@
 # Dishes Explorer
 
-A lightweight, zero-dependency Node.js server and web UI for exploring `twiggy_genie_v1/dishes.json` (enriched with restaurant names, cities, cuisines, and open status from `restaurants.json`).
+A zero-dependency Dishes Explorer for `twiggy_genie_v1/dishes.json` (enriched with restaurant names, cities, cuisines, and open status from `restaurants.json`). Runs purely as a **static site** on Cloudflare Pages, GitHub Pages, or Netlify — and also includes a local Node.js server (`server.js`).
 
 ## Features
 
-- **Search** across dish name, dish ID, restaurant name, restaurant ID, city, and cuisine (press `/` to focus the search box).
+- **Search** across dish name, dish ID, restaurant name, restaurant ID, city, and cuisine (press `/` to focus search).
 - **Filters**:
   - `veg_type`: All, Veg, Egg, Non-veg
   - `jain_friendly`: Any, Jain only, Non-Jain
-  - **Max price**: Range slider and numeric input (`₹92`–`₹706`)
+  - **Max price**: Range slider (`step="1"`) and numeric input (`₹92`–`₹706`)
   - **Allergens**: Multi-select chips (`dairy`, `egg`, `gluten`, `peanut`, `shellfish`, `soy`, `tree_nut`) with **Exclude** (default) or **Contain** mode
-  - **City** and **Open restaurants only** filters (when `restaurants.json` is present)
-- **Live summary stats** updated on every filter change: matching dish & restaurant counts, average price and range, average rating and prep time, Jain-friendly count/percentage, allergen-free count, and a proportional veg/egg/non-veg breakdown bar.
-- **Views & sorting**: Grid and Table views, pagination (`24` / `48` / `96` per page), and sorting by ID, price, rating, prep time, or name.
-- **Shareable URL state**: Active filters and pagination are synced to query parameters.
-- **Validation & error states**: Validates `dishes.json` for missing/invalid fields, non-object entries, and duplicate IDs; handles empty or malformed `allergens` arrays safely; and starts in a clear UI error state with a **Retry loading** button if `dishes.json` is missing, empty, or invalid JSON.
-- **Safe rendering**: All dataset strings are rendered with `textContent` (no `innerHTML`), and restaurant `description` fields are omitted by the API.
+  - **City** and **Open restaurants only** filters (when `restaurants.json` is available)
+- **Live summary stats**: Matching dish & restaurant counts, average price and range, average rating and prep time, Jain-friendly count/percentage, allergen-free count, and a proportional veg/egg/non-veg breakdown bar.
+- **Sorting, views & pagination**: Sort by ID, rating (high/low), price (low/high), prep time (fastest/slowest), or name; switch between Grid and Table views; paginate (`24` / `48` / `96` per page); shareable URL query state.
+- **Validation, Data Notes & error states**: Validates `dishes.json` for missing/invalid fields, non-object entries, and duplicate IDs; handles empty or malformed `allergens` arrays safely; displays a clear error card with a **Retry loading** button if `dishes.json` fails to load; renders all dataset text safely via `textContent` and ignores restaurant `description` fields (dataset notes flag prompt injections).
 
-## Requirements
+## Local Development
 
-- **Node.js 18+** (tested on Node `v26.15.1`)
-- No `npm install` needed — zero external dependencies.
+Requires **Node.js 18+** (no `npm install` needed — zero external dependencies).
 
-## How to Run
-
-1. Open a terminal in this folder (`d:\Project`).
-2. Start the server:
-
-   ```bash
-   node server.js
-   ```
-
-   *(Or `npm start` — on Windows PowerShell where `npm.ps1` is blocked by execution policy, use `npm.cmd start` or `node server.js`.)*
-
-3. Open [http://127.0.0.1:3000](http://127.0.0.1:3000) in your browser.
-
-### Optional Environment Variables
-
-| Variable | Default | Description |
-| --- | --- | --- |
-| `PORT` | `3000` | HTTP port to listen on |
-| `HOST` | `127.0.0.1` | Host interface to bind |
-| `DATA_DIR` | `./twiggy_genie_v1` (or `.`) | Directory containing `dishes.json` (and optional `restaurants.json`) |
-
-Example (PowerShell):
-
-```powershell
-$env:PORT = 4000; node server.js
+```bash
+node server.js
 ```
 
-## API Endpoints
+Open [http://127.0.0.1:3000](http://127.0.0.1:3000).
 
-- `GET /health` — Health check (`{ ok, dishes, validationValid }`, or `503` if loading failed)
-- `GET /api/meta` — Dataset counts, price range, `veg_type` values, allergens, cities, cuisines, and `validation` summary
-- `GET /api/validation` — Full validation report (missing/invalid fields, duplicate IDs, non-object entries, empty `allergens` count)
-- `POST /api/reload` — Re-reads and re-validates `dishes.json` without restarting the server
-- `GET /api/dishes` — Filtered/sorted/paginated dishes and live summary stats
-  - Query params: `q`, `veg_type`, `jain_friendly`, `max_price`, `allergens` (comma-separated), `allergen_mode` (`exclude` | `include`), `city`, `open_only` (`true`), `sort` (`id_asc` | `rating_desc` | `rating_asc` | `price_asc` | `price_desc` | `prep_asc` | `prep_desc` | `name_asc`), `page`, `page_size` (max `200`)
+*(On Windows PowerShell where `npm.ps1` is blocked by execution policy, use `node server.js` or `npm.cmd start`.)*
+
+### Build Static Bundle (`dist/`)
+
+```bash
+node scripts/build-static.js
+```
+
+This copies `public/{index.html,styles.css,app.js}`, `twiggy_genie_v1/dishes.json`, a sanitized `restaurants.json` (without `description`), and `.nojekyll` into `dist/` using relative `./data/` paths so it works on root domains and subpaths (such as GitHub Pages `/dishes-explorer/`).
+
+## Free Static Hosting (No Lock-In)
+
+### Cloudflare Pages (Recommended)
+1. Push this repo to GitHub (`main`).
+2. Go to Cloudflare Dashboard → **Workers & Pages** → **Create** → **Pages** → **Connect to Git**.
+3. Select `darshan1924/dishes-explorer` and set:
+   - **Production branch:** `main`
+   - **Build command:** `node scripts/build-static.js`
+   - **Build output directory:** `dist`
+4. Click **Save and Deploy** — live at `https://<project>.pages.dev`.
+
+### GitHub Pages (Backup)
+1. On GitHub, open **Settings** → **Pages** → **Build and deployment** → **Source: GitHub Actions**.
+2. Push to `main` (or trigger the **Deploy Dishes Explorer to GitHub Pages** workflow in the **Actions** tab).
+3. `.github/workflows/pages.yml` builds `dist/` and deploys it to `https://darshan1924.github.io/dishes-explorer/`.
+
+### Netlify (Backup)
+Import the repo in Netlify — `netlify.toml` is preconfigured (`node scripts/build-static.js` → `dist`).
 
 ## Project Structure
 
 ```text
 .
-├── server.js            # Zero-dependency Node HTTP server & JSON API
-├── api/index.js         # Vercel serverless entry point (reuses server.js)
-├── vercel.json          # Vercel routing & dataset bundling config
-├── package.json         # Project metadata & start scripts
-├── .gitignore           # Ignores node_modules, .vercel, env files, logs, OS files
-├── README.md            # Setup and usage instructions
+├── scripts/build-static.js      # Builds self-contained static site into dist/
 ├── public/
-│   ├── index.html       # App layout
-│   ├── styles.css       # Responsive light theme styling
-│   └── app.js           # Client state, live stats, filtering, grid/table views
-└── twiggy_genie_v1/     # Original dataset (left untouched)
+│   ├── index.html               # App layout (relative ./ asset paths)
+│   ├── styles.css               # Responsive light theme styling
+│   └── app.js                   # Client loader, validator, filter/sort/stats engine
+├── server.js                    # Optional zero-dependency local Node server & API
+├── api/index.js & vercel.json   # Optional Vercel serverless adapter
+├── netlify.toml                 # Netlify static build config
+├── .github/workflows/pages.yml  # GitHub Pages CI/CD workflow
+├── package.json                 # build / start / dev scripts
+├── .gitignore                   # Ignores node_modules/, dist/, .vercel/, env/logs
+└── twiggy_genie_v1/             # Original dataset (left untouched)
 ```
 
-## Deploying to Vercel
+## Optional Local Server Endpoints (`node server.js`)
 
-1. Log in (first time only): `npx vercel login`
-2. Deploy to production: `npx vercel --prod` (or import the GitHub repo in the Vercel dashboard; `vercel.json` is preconfigured to serve `public/` and route `/api/*` and `/health` to `api/index.js` with `twiggy_genie_v1/*.json` bundled).
-
-## Dataset Snapshot (`twiggy_genie_v1/dishes.json`)
-
-- **3,000 dishes** across **120 restaurants** in 6 cities (Bengaluru, Chennai, Delhi, Hyderabad, Mumbai, Pune)
-- **Veg types**: `veg` (2,032), `nonveg` (775), `egg` (193)
-- **Jain-friendly**: 768 dishes (`true`), 2,232 (`false`)
-- **Price range**: `₹92`–`₹706` (avg `₹288.74`)
-- **Prep time**: `10`–`30` min (avg `18.55` min)
-- **Rating**: `3.0`–`4.9` (avg `3.94`)
-- **Spice level**: `0`–`5` (avg `2.29`)
-- **Allergens**: `dairy` (860), `gluten` (732), `soy` (375), `peanut` (372), `tree_nut` (348), `egg` (255), `shellfish` (191); 875 dishes list no allergens
+- `GET /health` — Health check (`{ ok, dishes, validationValid }`)
+- `GET /data/dishes.json` — Raw `dishes.json`
+- `GET /data/restaurants.json` — Sanitized `restaurants.json` (no `description`)
+- `GET /api/meta`, `GET /api/validation`, `GET /api/dishes`, `POST /api/reload` — Server-side API routes

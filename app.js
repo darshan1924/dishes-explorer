@@ -1,6 +1,28 @@
 (() => {
   'use strict';
 
+  const REQUIRED_FIELDS = [
+    'id',
+    'restaurant_id',
+    'name',
+    'veg_type',
+    'jain_friendly',
+    'spice_level',
+    'allergens',
+    'price',
+    'prep_minutes',
+    'rating',
+  ];
+
+  const MAX_SAMPLE_ISSUES = 50;
+
+  // Relative paths only — works on root domains and subpaths (e.g. GitHub Pages /dishes-explorer/).
+  const DISHES_CANDIDATES = [
+    './data/dishes.json',
+    '../twiggy_genie_v1/dishes.json',
+    './dishes.json',
+  ];
+
   const DEFAULT_STATE = {
     q: '',
     veg_type: 'all',
@@ -16,10 +38,10 @@
     view: 'grid',
   };
 
+  let allDishes = [];
   let meta = null;
   let state = { ...DEFAULT_STATE };
   let searchTimer = null;
-  let activeController = null;
 
   const el = {
     subtitle: document.getElementById('dataset-subtitle'),
@@ -77,6 +99,7 @@
     mobileFilterToggle: document.getElementById('mobile-filter-toggle'),
     activeFilterBadge: document.getElementById('active-filter-badge'),
     dataNotesStatus: document.getElementById('data-notes-status'),
+    noteSpice: document.getElementById('note-spice'),
     noteAllergens: document.getElementById('note-allergens'),
     headerResetBtn: document.getElementById('header-reset-btn'),
     panelResetBtn: document.getElementById('panel-reset-btn'),
@@ -111,6 +134,464 @@
     return formatLabel(type);
   }
 
+  function normalizeAllergens(raw) {
+    if (!Array.isArray(raw)) {
+      return { allergens: [], hasInvalidType: true, invalidItemCount: 0 };
+    }
+    const cleaned = [];
+    const seen = new Set();
+    let invalidItemCount = 0;
+
+    for (const entry of raw) {
+      if (typeof entry !== 'string') {
+        invalidItemCount += 1;
+        continue;
+      }
+      const trimmed = entry.trim();
+      if (!trimmed) {
+        invalidItemCount += 1;
+        continue;
+      }
+      const key = trimmed.toLowerCase();
+      if (!seen.has(key)) {
+        seen.add(key);
+        cleaned.push(trimmed);
+      }
+    }
+
+    return { allergens: cleaned, hasInvalidType: false, invalidItemCount };
+  }
+
+  function validateDishes(rawDishes) {
+    const seenIds = new Map();
+    const missingFieldIssues = [];
+    let missingFieldIssueCount = 0;
+    let invalidEntriesCount = 0;
+    let invalidAllergensCount = 0;
+    let emptyAllergensCount = 0;
+    let validRecords = 0;
+    let zeroSpiceCount = 0;
+
+    for (let i = 0; i < rawDishes.length; i += 1) {
+      const item = rawDishes[i];
+      if (item === null || typeof item !== 'object' || Array.isArray(item)) {
+        invalidEntriesCount += 1;
+        if (missingFieldIssues.length < MAX_SAMPLE_ISSUES) {
+          missingFieldIssues.push({
+            index: i,
+            id: null,
+            reason: 'Entry is not a JSON object',
+            fields: REQUIRED_FIELDS.slice(),
+          });
+        }
+        continue;
+      }
+
+      if (item.spice_level === 0) zeroSpiceCount += 1;
+
+      const missing = [];
+      const invalid = [];
+
+      for (const field of ['id', 'restaurant_id', 'name', 'veg_type']) {
+        const value = item[field];
+        if (value === undefined || value === null || (typeof value === 'string' && value.trim() === '')) {
+          missing.push(field);
+        } else if (typeof value !== 'string') {
+          invalid.push(`${field} (expected string)`);
+        }
+      }
+
+      if (item.jain_friendly === undefined || item.jain_friendly === null) {
+        missing.push('jain_friendly');
+      } else if (typeof item.jain_friendly !== 'boolean') {
+        invalid.push('jain_friendly (expected boolean)');
+      }
+
+      for (const field of ['spice_level', 'price', 'prep_minutes', 'rating']) {
+        const value = item[field];
+        if (value === undefined || value === null || value === '') {
+          missing.push(field);
+        } else if (typeof value !== 'number' || !Number.isFinite(value)) {
+          invalid.push(`${field} (expected finite number)`);
+        }
+      }
+
+      if (item.allergens === undefined || item.allergens === null) {
+        missing.push('allergens');
+        invalidAllergensCount += 1;
+      } else {
+        const norm = normalizeAllergens(item.allergens);
+        if (norm.hasInvalidType) {
+          invalid.push('allergens (expected array)');
+          invalidAllergensCount += 1;
+        } else {
+          if (norm.invalidItemCount > 0) {
+            invalid.push(`allergens (${norm.invalidItemCount} empty/non-string item(s))`);
+            invalidAllergensCount += 1;
+          }
+          if (norm.allergens.length === 0) {
+            emptyAllergensCount += 1;
+          }
+        }
+      }
+
+      const hasIdString = typeof item.id === 'string' && item.id.trim() !== '';
+      const idStr = hasIdString ? item.id.trim() : null;
+      if (idStr) {
+        const list = seenIds.get(idStr);
+        if (list) {
+          list.push(i);
+        } else {
+          seenIds.set(idStr, [i]);
+        }
+      }
+
+      if (missing.length > 0 || invalid.length > 0) {
+        missingFieldIssueCount += 1;
+        if (missingFieldIssues.length < MAX_SAMPLE_ISSUES) {
+          missingFieldIssues.push({
+            index: i,
+            id: idStr,
+            missingFields: missing,
+            invalidFields: invalid,
+          });
+        }
+      } else {
+        validRecords += 1;
+      }
+    }
+
+    const allDuplicates = [];
+    let duplicateRowCount = 0;
+    for (const [id, indices] of seenIds.entries()) {
+      if (indices.length > 1) {
+        duplicateRowCount += indices.length - 1;
+        allDuplicates.push({ id, count: indices.length, indices });
+      }
+    }
+
+    return {
+      isValid:
+        invalidEntriesCount === 0 &&
+        missingFieldIssueCount === 0 &&
+        allDuplicates.length === 0,
+      totalRecords: rawDishes.length,
+      validRecords,
+      invalidEntriesCount,
+      missingFieldIssueCount,
+      duplicateIdCount: allDuplicates.length,
+      duplicateRowCount,
+      emptyAllergensCount,
+      invalidAllergensCount,
+      zeroSpiceCount,
+      missingFieldIssues,
+      duplicateIds: allDuplicates.slice(0, MAX_SAMPLE_ISSUES),
+      issuesTruncated:
+        missingFieldIssueCount > MAX_SAMPLE_ISSUES || allDuplicates.length > MAX_SAMPLE_ISSUES,
+    };
+  }
+
+  async function fetchFirstAvailableJson(candidates) {
+    let lastError = null;
+    for (const url of candidates) {
+      try {
+        const res = await fetch(url, { cache: 'no-store' });
+        if (!res.ok) {
+          lastError = new Error(`HTTP ${res.status} loading ${url}`);
+          continue;
+        }
+        const text = await res.text();
+        if (!text.trim()) {
+          const err = new Error(`${url} is empty.`);
+          err.code = 'EMPTY_FILE';
+          err.filePath = url;
+          throw err;
+        }
+        let parsed;
+        try {
+          parsed = JSON.parse(text);
+        } catch (parseErr) {
+          const err = new Error(`Invalid JSON in ${url}: ${parseErr.message}`);
+          err.code = 'INVALID_JSON';
+          err.filePath = url;
+          throw err;
+        }
+        return { url, data: parsed };
+      } catch (err) {
+        if (err.code === 'EMPTY_FILE' || err.code === 'INVALID_JSON') throw err;
+        lastError = err;
+      }
+    }
+    const err = new Error(
+      lastError
+        ? `Could not load dishes.json (${lastError.message}). Checked: ${candidates.join(', ')}.`
+        : `dishes.json could not be found. Checked: ${candidates.join(', ')}.`
+    );
+    err.code = 'FILE_NOT_FOUND';
+    err.filePath = candidates[0];
+    throw err;
+  }
+
+  async function loadRestaurantsRelative(dishesUrl) {
+    const restUrl = dishesUrl.replace(/dishes\.json$/i, 'restaurants.json');
+    try {
+      const res = await fetch(restUrl, { cache: 'no-store' });
+      if (!res.ok) return { restaurants: [], loaded: false, warning: null };
+      const raw = await res.json();
+      if (!Array.isArray(raw)) {
+        return {
+          restaurants: [],
+          loaded: false,
+          warning: 'restaurants.json is not an array; continuing with restaurant IDs only.',
+        };
+      }
+      return { restaurants: raw, loaded: true, warning: null };
+    } catch {
+      return {
+        restaurants: [],
+        loaded: false,
+        warning: null,
+      };
+    }
+  }
+
+  function buildDataset(rawDishes, rawRestaurants, restaurantsLoaded, restaurantsWarning) {
+    const validation = validateDishes(rawDishes);
+    const restaurantMap = new Map();
+
+    for (const r of rawRestaurants) {
+      if (!r || typeof r !== 'object' || !r.id) continue;
+      // Deliberately ignore `description` (dataset README flags prompt injections).
+      restaurantMap.set(String(r.id), {
+        id: String(r.id),
+        name: String(r.name ?? r.id ?? 'Unknown'),
+        city: String(r.city ?? ''),
+        cuisine: String(r.cuisine ?? ''),
+        open_hours: String(r.open_hours ?? ''),
+        is_open: Boolean(r.is_open),
+      });
+    }
+
+    const vegTypesSet = new Set();
+    const allergensSet = new Set();
+    const citiesSet = new Set();
+    const cuisinesSet = new Set();
+    let minPrice = Infinity;
+    let maxPrice = -Infinity;
+
+    const dishes = [];
+    for (let i = 0; i < rawDishes.length; i += 1) {
+      const d = rawDishes[i];
+      if (d === null || typeof d !== 'object' || Array.isArray(d)) continue;
+
+      const restaurantId =
+        typeof d.restaurant_id === 'string' && d.restaurant_id.trim()
+          ? d.restaurant_id.trim()
+          : '';
+      const rest = restaurantId ? restaurantMap.get(restaurantId) : null;
+      const { allergens } = normalizeAllergens(d.allergens);
+      const price = Number(d.price);
+      const safePrice = Number.isFinite(price) ? price : 0;
+      const vegType = typeof d.veg_type === 'string' ? d.veg_type.trim().toLowerCase() : '';
+      const id = typeof d.id === 'string' && d.id.trim() ? d.id.trim() : `(row-${i})`;
+      const name = typeof d.name === 'string' && d.name.trim() ? d.name.trim() : '(Unnamed dish)';
+
+      if (vegType) vegTypesSet.add(vegType);
+      for (const a of allergens) allergensSet.add(a);
+      if (rest?.city) citiesSet.add(rest.city);
+      if (rest?.cuisine) cuisinesSet.add(rest.cuisine);
+      if (Number.isFinite(price)) {
+        if (price < minPrice) minPrice = price;
+        if (price > maxPrice) maxPrice = price;
+      }
+
+      const restaurantName = rest ? rest.name : restaurantId || '(Unknown restaurant)';
+      const city = rest ? rest.city : '';
+      const cuisine = rest ? rest.cuisine : '';
+      const searchText = [id, name, restaurantId, restaurantName, city, cuisine]
+        .join(' | ')
+        .toLowerCase();
+
+      dishes.push({
+        id,
+        restaurant_id: restaurantId || '(missing)',
+        restaurant_name: String(restaurantName),
+        city,
+        cuisine,
+        restaurant_is_open: rest ? rest.is_open : true,
+        restaurant_open_hours: rest ? rest.open_hours : '',
+        name,
+        veg_type: vegType || 'unknown',
+        jain_friendly: Boolean(d.jain_friendly),
+        spice_level:
+          typeof d.spice_level === 'number' && Number.isFinite(d.spice_level) ? d.spice_level : 0,
+        allergens,
+        price: safePrice,
+        prep_minutes:
+          typeof d.prep_minutes === 'number' && Number.isFinite(d.prep_minutes) ? d.prep_minutes : 0,
+        rating: typeof d.rating === 'number' && Number.isFinite(d.rating) ? d.rating : 0,
+        _search: searchText,
+        _allergenSet: new Set(allergens.map((a) => a.toLowerCase())),
+      });
+    }
+
+    if (!Number.isFinite(minPrice)) minPrice = 0;
+    if (!Number.isFinite(maxPrice)) maxPrice = 0;
+
+    const vegOrder = ['veg', 'egg', 'nonveg'];
+    const vegTypes = [...vegTypesSet].sort((a, b) => {
+      const ia = vegOrder.indexOf(a);
+      const ib = vegOrder.indexOf(b);
+      if (ia === -1 && ib === -1) return a.localeCompare(b);
+      if (ia === -1) return 1;
+      if (ib === -1) return -1;
+      return ia - ib;
+    });
+
+    return {
+      dishes,
+      meta: {
+        totalDishes: dishes.length,
+        totalRestaurants:
+          restaurantMap.size || new Set(dishes.map((d) => d.restaurant_id)).size,
+        priceRange: { min: minPrice, max: maxPrice },
+        vegTypes,
+        allergens: [...allergensSet].sort((a, b) => a.localeCompare(b)),
+        cities: [...citiesSet].sort((a, b) => a.localeCompare(b)),
+        cuisines: [...cuisinesSet].sort((a, b) => a.localeCompare(b)),
+        restaurantsLoaded,
+        restaurantsWarning,
+        validation,
+      },
+    };
+  }
+
+  function filterAndSortDishes() {
+    const q = state.q.trim().toLowerCase();
+    const terms = q ? q.split(/\s+/).filter(Boolean) : [];
+    const vegType = state.veg_type;
+    const jainParam = state.jain_friendly;
+    const maxPrice = state.max_price;
+    const selectedAllergens = state.allergens.map((a) => a.toLowerCase());
+    const allergenMode = state.allergen_mode;
+    const city = state.city.toLowerCase();
+    const openOnly = state.open_only;
+
+    const nonSearchFiltered = allDishes.filter((d) => {
+      if (vegType !== 'all' && d.veg_type !== vegType) return false;
+      if (jainParam === 'true' && !d.jain_friendly) return false;
+      if (jainParam === 'false' && d.jain_friendly) return false;
+      if (maxPrice !== null && Number.isFinite(maxPrice) && d.price > maxPrice) return false;
+      if (selectedAllergens.length > 0) {
+        if (allergenMode === 'exclude') {
+          if (selectedAllergens.some((a) => d._allergenSet.has(a))) return false;
+        } else if (!selectedAllergens.every((a) => d._allergenSet.has(a))) {
+          return false;
+        }
+      }
+      if (city !== 'all' && d.city.toLowerCase() !== city) return false;
+      if (openOnly && !d.restaurant_is_open) return false;
+      return true;
+    });
+
+    let filtered = nonSearchFiltered;
+    if (terms.length > 0) {
+      // Prefer exact phrase match (e.g. "Chaat Hub 1") before falling back to multi-term AND.
+      const phraseMatches =
+        terms.length > 1 ? nonSearchFiltered.filter((d) => d._search.includes(q)) : [];
+      filtered =
+        phraseMatches.length > 0
+          ? phraseMatches
+          : nonSearchFiltered.filter((d) => terms.every((t) => d._search.includes(t)));
+    }
+
+    const sorted = filtered.slice();
+    switch (state.sort) {
+      case 'price_asc':
+        sorted.sort((a, b) => a.price - b.price || a.id.localeCompare(b.id));
+        break;
+      case 'price_desc':
+        sorted.sort((a, b) => b.price - a.price || a.id.localeCompare(b.id));
+        break;
+      case 'rating_desc':
+        sorted.sort((a, b) => b.rating - a.rating || a.price - b.price || a.id.localeCompare(b.id));
+        break;
+      case 'rating_asc':
+        sorted.sort((a, b) => a.rating - b.rating || a.price - b.price || a.id.localeCompare(b.id));
+        break;
+      case 'prep_asc':
+        sorted.sort((a, b) => a.prep_minutes - b.prep_minutes || b.rating - a.rating);
+        break;
+      case 'prep_desc':
+        sorted.sort((a, b) => b.prep_minutes - a.prep_minutes || b.rating - a.rating);
+        break;
+      case 'name_asc':
+        sorted.sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
+        break;
+      case 'id_asc':
+      default:
+        sorted.sort((a, b) => a.id.localeCompare(b.id));
+        break;
+    }
+
+    return sorted;
+  }
+
+  function computeStats(items) {
+    const count = items.length;
+    if (count === 0) {
+      return {
+        count: 0,
+        uniqueRestaurants: 0,
+        avgPrice: 0,
+        minPrice: 0,
+        maxPrice: 0,
+        avgRating: 0,
+        avgPrepMinutes: 0,
+        jainFriendlyCount: 0,
+        jainFriendlyPct: 0,
+        allergenFreeCount: 0,
+        byVegType: { veg: 0, egg: 0, nonveg: 0 },
+      };
+    }
+
+    let priceSum = 0;
+    let minPrice = Infinity;
+    let maxPrice = -Infinity;
+    let ratingSum = 0;
+    let prepSum = 0;
+    let jainFriendlyCount = 0;
+    let allergenFreeCount = 0;
+    const restaurantIds = new Set();
+    const byVegType = { veg: 0, egg: 0, nonveg: 0 };
+
+    for (const d of items) {
+      priceSum += d.price;
+      if (d.price < minPrice) minPrice = d.price;
+      if (d.price > maxPrice) maxPrice = d.price;
+      ratingSum += d.rating;
+      prepSum += d.prep_minutes;
+      if (d.jain_friendly) jainFriendlyCount += 1;
+      if (!Array.isArray(d.allergens) || d.allergens.length === 0) allergenFreeCount += 1;
+      restaurantIds.add(d.restaurant_id);
+      byVegType[d.veg_type] = (byVegType[d.veg_type] || 0) + 1;
+    }
+
+    return {
+      count,
+      uniqueRestaurants: restaurantIds.size,
+      avgPrice: Math.round((priceSum / count) * 100) / 100,
+      minPrice,
+      maxPrice,
+      avgRating: Math.round((ratingSum / count) * 100) / 100,
+      avgPrepMinutes: Math.round((prepSum / count) * 10) / 10,
+      jainFriendlyCount,
+      jainFriendlyPct: Math.round((jainFriendlyCount / count) * 1000) / 10,
+      allergenFreeCount,
+      byVegType,
+    };
+  }
+
   function showError(message) {
     if (!message) {
       el.errorBanner.hidden = true;
@@ -130,7 +611,7 @@
 
     const code = errorInfo?.code || 'LOAD_ERROR';
     const message =
-      errorInfo?.message || 'The server could not load dishes.json. Check the file and retry.';
+      errorInfo?.message || 'Could not load dishes.json. Check the file path and retry.';
     const filePath = errorInfo?.filePath || '';
 
     el.loadErrorTitle.textContent =
@@ -211,12 +692,8 @@
         for (const issue of validation.missingFieldIssues) {
           const bits = [];
           if (issue.reason) bits.push(issue.reason);
-          if (issue.missingFields?.length) {
-            bits.push(`missing: ${issue.missingFields.join(', ')}`);
-          }
-          if (issue.invalidFields?.length) {
-            bits.push(`invalid: ${issue.invalidFields.join(', ')}`);
-          }
+          if (issue.missingFields?.length) bits.push(`missing: ${issue.missingFields.join(', ')}`);
+          if (issue.invalidFields?.length) bits.push(`invalid: ${issue.invalidFields.join(', ')}`);
           const label = issue.id ? `row ${issue.index} (${issue.id})` : `row ${issue.index}`;
           ul.appendChild(node('li', null, `${label}: ${bits.join('; ')}`));
         }
@@ -225,7 +702,7 @@
 
       if (validation.issuesTruncated) {
         el.validationDetails.appendChild(
-          node('p', 'validation-sub', 'Showing first 50 issues. See GET /api/validation for details.')
+          node('p', 'validation-sub', 'Showing first 50 issues.')
         );
       }
     } else {
@@ -428,7 +905,7 @@
         clearFn();
         state.page = 1;
         syncControlsFromState();
-        fetchDishes();
+        renderResults();
       });
       pill.appendChild(btn);
       el.activeFilters.appendChild(pill);
@@ -439,8 +916,7 @@
     const wrap = node('span', 'spice-meter');
     wrap.setAttribute('title', `Spice level: ${level}/5`);
     wrap.setAttribute('aria-label', `Spice level ${level} out of 5`);
-    const label = node('span', null, 'Spice');
-    wrap.appendChild(label);
+    wrap.appendChild(node('span', null, 'Spice'));
     for (let i = 1; i <= 5; i += 1) {
       wrap.appendChild(node('span', i <= level ? 'spice-bar is-filled' : 'spice-bar'));
     }
@@ -483,9 +959,7 @@
       const restLine = node('div', 'restaurant-line');
       restLine.appendChild(node('strong', null, d.restaurant_name));
       const extras = [d.restaurant_id, d.city, d.cuisine].filter(Boolean).join(' · ');
-      if (extras) {
-        restLine.appendChild(document.createTextNode(` — ${extras}`));
-      }
+      if (extras) restLine.appendChild(document.createTextNode(` — ${extras}`));
       card.appendChild(restLine);
 
       const metaRow = node('div', 'meta-row');
@@ -517,10 +991,7 @@
 
       const dishTd = node('td');
       dishTd.appendChild(node('strong', null, d.name));
-      if (d.jain_friendly) {
-        const jainWrap = node('span', 'table-sub', 'Jain-friendly');
-        dishTd.appendChild(jainWrap);
-      }
+      if (d.jain_friendly) dishTd.appendChild(node('span', 'table-sub', 'Jain-friendly'));
       tr.appendChild(dishTd);
 
       const restTd = node('td');
@@ -569,7 +1040,7 @@
       if (active) btn.setAttribute('aria-current', 'page');
       btn.addEventListener('click', () => {
         state.page = targetPage;
-        fetchDishes();
+        renderResults();
         window.scrollTo({ top: 0, behavior: 'smooth' });
       });
       el.pagination.appendChild(btn);
@@ -582,9 +1053,7 @@
 
     let prev = 0;
     for (const p of sorted) {
-      if (prev && p - prev > 1) {
-        el.pagination.appendChild(node('span', 'page-ellipsis', '…'));
-      }
+      if (prev && p - prev > 1) el.pagination.appendChild(node('span', 'page-ellipsis', '…'));
       addBtn(String(p), p, false, p === page);
       prev = p;
     }
@@ -592,71 +1061,55 @@
     addBtn('Next', page + 1, page >= totalPages, false);
   }
 
-  async function fetchDishes() {
-    if (activeController) activeController.abort();
-    activeController = new AbortController();
+  function renderResults() {
+    if (!meta) return;
+
+    const matched = filterAndSortDishes();
+    const total = matched.length;
+    const totalPages = Math.max(1, Math.ceil(total / state.page_size));
+    if (state.page > totalPages) state.page = totalPages;
+    if (state.page < 1) state.page = 1;
 
     syncUrlFromState();
     renderActiveFilters();
+    renderStats(computeStats(matched), meta.totalDishes);
 
-    const params = buildQueryParams();
-    el.resultsGrid.classList.add('is-loading');
-    el.resultsTableWrap.classList.add('is-loading');
-
-    try {
-      const res = await fetch(`/api/dishes?${params.toString()}`, {
-        signal: activeController.signal,
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        if (data?.error?.code && res.status === 503) {
-          showLoadError(data.error);
-          return;
-        }
-        throw new Error(data?.error?.message || `API returned HTTP ${res.status}`);
-      }
-      showError('');
-
-      renderStats(data.stats, data.datasetTotal);
-
-      if (data.total === 0) {
-        el.resultsCount.textContent = '0 dishes found';
-        el.resultsGrid.hidden = true;
-        el.resultsTableWrap.hidden = true;
-        el.emptyState.hidden = false;
-        el.pagination.replaceChildren();
-      } else {
-        const start = (data.page - 1) * data.pageSize + 1;
-        const end = Math.min(data.page * data.pageSize, data.total);
-        el.resultsCount.textContent = `Showing ${formatNumber(start)}–${formatNumber(
-          end
-        )} of ${formatNumber(data.total)} dish${data.total === 1 ? '' : 'es'}`;
-
-        el.emptyState.hidden = true;
-        if (state.view === 'table') {
-          el.resultsGrid.hidden = true;
-          el.resultsTableWrap.hidden = false;
-          renderTable(data.items);
-        } else {
-          el.resultsTableWrap.hidden = true;
-          el.resultsGrid.hidden = false;
-          renderGrid(data.items);
-        }
-        renderPagination(data.page, data.totalPages);
-      }
-    } catch (err) {
-      if (err.name === 'AbortError') return;
-      showError(`Failed to load dishes: ${err.message}`);
-    } finally {
-      el.resultsGrid.classList.remove('is-loading');
-      el.resultsTableWrap.classList.remove('is-loading');
+    if (total === 0) {
+      el.resultsCount.textContent = '0 dishes found';
+      el.resultsGrid.hidden = true;
+      el.resultsTableWrap.hidden = true;
+      el.emptyState.hidden = false;
+      el.pagination.replaceChildren();
+      return;
     }
+
+    const start = (state.page - 1) * state.page_size;
+    const pageItems = matched.slice(start, start + state.page_size);
+    const displayStart = start + 1;
+    const displayEnd = Math.min(start + state.page_size, total);
+
+    el.resultsCount.textContent = `Showing ${formatNumber(displayStart)}–${formatNumber(
+      displayEnd
+    )} of ${formatNumber(total)} dish${total === 1 ? '' : 'es'}`;
+
+    el.emptyState.hidden = true;
+    if (state.view === 'table') {
+      el.resultsGrid.hidden = true;
+      el.resultsTableWrap.hidden = false;
+      renderTable(pageItems);
+    } else {
+      el.resultsTableWrap.hidden = true;
+      el.resultsGrid.hidden = false;
+      renderGrid(pageItems);
+    }
+
+    renderPagination(state.page, totalPages);
   }
 
   function resetAllFilters() {
     state = { ...DEFAULT_STATE, view: state.view, page_size: state.page_size };
     syncControlsFromState();
-    fetchDishes();
+    renderResults();
   }
 
   function wireEvents() {
@@ -665,8 +1118,8 @@
       searchTimer = setTimeout(() => {
         state.q = el.searchInput.value;
         state.page = 1;
-        fetchDishes();
-      }, 180);
+        renderResults();
+      }, 150);
     });
 
     el.vegGroup.addEventListener('click', (e) => {
@@ -675,7 +1128,7 @@
       state.veg_type = btn.dataset.value;
       state.page = 1;
       syncControlsFromState();
-      fetchDishes();
+      renderResults();
     });
 
     el.jainGroup.addEventListener('click', (e) => {
@@ -684,7 +1137,7 @@
       state.jain_friendly = btn.dataset.value;
       state.page = 1;
       syncControlsFromState();
-      fetchDishes();
+      renderResults();
     });
 
     el.maxPriceRange.addEventListener('input', () => {
@@ -700,7 +1153,7 @@
         el.clearPriceBtn.hidden = false;
       }
       state.page = 1;
-      fetchDishes();
+      renderResults();
     });
 
     el.maxPriceInput.addEventListener('input', () => {
@@ -717,14 +1170,14 @@
         if (meta) el.maxPriceRange.value = String(Math.min(val, meta.priceRange.max));
       }
       state.page = 1;
-      fetchDishes();
+      renderResults();
     });
 
     el.clearPriceBtn.addEventListener('click', () => {
       state.max_price = null;
       state.page = 1;
       syncControlsFromState();
-      fetchDishes();
+      renderResults();
     });
 
     el.allergenMode.addEventListener('click', (e) => {
@@ -733,7 +1186,7 @@
       state.allergen_mode = btn.dataset.value;
       state.page = 1;
       syncControlsFromState();
-      fetchDishes();
+      renderResults();
     });
 
     el.allergenChips.addEventListener('click', (e) => {
@@ -747,43 +1200,43 @@
       }
       state.page = 1;
       syncControlsFromState();
-      fetchDishes();
+      renderResults();
     });
 
     el.citySelect.addEventListener('change', () => {
       state.city = el.citySelect.value;
       state.page = 1;
-      fetchDishes();
+      renderResults();
     });
 
     el.openOnlyCheckbox.addEventListener('change', () => {
       state.open_only = el.openOnlyCheckbox.checked;
       state.page = 1;
-      fetchDishes();
+      renderResults();
     });
 
     el.sortSelect.addEventListener('change', () => {
       state.sort = el.sortSelect.value;
       state.page = 1;
-      fetchDishes();
+      renderResults();
     });
 
     el.pageSizeSelect.addEventListener('change', () => {
       state.page_size = Number(el.pageSizeSelect.value) || 24;
       state.page = 1;
-      fetchDishes();
+      renderResults();
     });
 
     el.viewGridBtn.addEventListener('click', () => {
       state.view = 'grid';
       syncControlsFromState();
-      fetchDishes();
+      renderResults();
     });
 
     el.viewTableBtn.addEventListener('click', () => {
       state.view = 'table';
       syncControlsFromState();
-      fetchDishes();
+      renderResults();
     });
 
     el.headerResetBtn.addEventListener('click', resetAllFilters);
@@ -794,15 +1247,7 @@
       el.retryLoadBtn.disabled = true;
       el.retryLoadBtn.textContent = 'Retrying…';
       try {
-        const res = await fetch('/api/reload', { method: 'POST' });
-        const payload = await res.json().catch(() => null);
-        if (!res.ok) {
-          showLoadError(payload?.error || { code: `HTTP_${res.status}`, message: 'Reload failed.' });
-          return;
-        }
         await initDataset();
-      } catch (err) {
-        showLoadError({ code: 'NETWORK_ERROR', message: err.message });
       } finally {
         el.retryLoadBtn.disabled = false;
         el.retryLoadBtn.textContent = 'Retry loading';
@@ -835,22 +1280,29 @@
   }
 
   async function initDataset() {
+    el.subtitle.textContent = 'Loading dataset…';
     try {
-      const res = await fetch('/api/meta');
-      const payload = await res.json().catch(() => null);
-      if (!res.ok) {
-        showLoadError(
-          payload?.error || {
-            code: `HTTP_${res.status}`,
-            message: `Metadata request failed (HTTP ${res.status}).`,
-          }
-        );
-        return;
+      const { url: dishesUrl, data: rawDishes } = await fetchFirstAvailableJson(DISHES_CANDIDATES);
+      if (!Array.isArray(rawDishes)) {
+        const err = new Error(`Expected ${dishesUrl} to contain a top-level JSON array of dishes.`);
+        err.code = 'INVALID_ROOT_TYPE';
+        err.filePath = dishesUrl;
+        throw err;
       }
+
+      const restResult = await loadRestaurantsRelative(dishesUrl);
+      const built = buildDataset(
+        rawDishes,
+        restResult.restaurants,
+        restResult.loaded,
+        restResult.warning
+      );
+
+      allDishes = built.dishes;
+      meta = built.meta;
 
       hideLoadError();
       showError('');
-      meta = payload;
 
       el.subtitle.textContent = `${formatNumber(meta.totalDishes)} dishes across ${formatNumber(
         meta.totalRestaurants
@@ -860,20 +1312,26 @@
 
       if (meta.validation) {
         el.dataNotesStatus.textContent = `${formatNumber(meta.validation.totalRecords)} dishes audited`;
+
+        if (el.noteSpice) {
+          el.noteSpice.replaceChildren();
+          el.noteSpice.appendChild(document.createTextNode('Dataset notes describe a 1–5 scale, but values actually span '));
+          el.noteSpice.appendChild(node('strong', null, '0–5'));
+          el.noteSpice.appendChild(
+            document.createTextNode(` (${formatNumber(meta.validation.zeroSpiceCount)} dishes have `)
+          );
+          el.noteSpice.appendChild(node('code', null, 'spice_level: 0'));
+          el.noteSpice.appendChild(document.createTextNode(').'));
+        }
+
         el.noteAllergens.replaceChildren();
         el.noteAllergens.appendChild(
-          document.createTextNode(
-            `${formatNumber(meta.validation.emptyAllergensCount)} dishes have `
-          )
+          document.createTextNode(`${formatNumber(meta.validation.emptyAllergensCount)} dishes have `)
         );
         el.noteAllergens.appendChild(node('code', null, 'allergens: []'));
-        el.noteAllergens.appendChild(
-          document.createTextNode(' and are shown as ')
-        );
+        el.noteAllergens.appendChild(document.createTextNode(' and are shown as '));
         el.noteAllergens.appendChild(node('em', null, 'No listed allergens'));
-        el.noteAllergens.appendChild(
-          document.createTextNode('. Values use snake_case (e.g., ')
-        );
+        el.noteAllergens.appendChild(document.createTextNode('. Values use snake_case (e.g., '));
         el.noteAllergens.appendChild(node('code', null, 'tree_nut'));
         el.noteAllergens.appendChild(document.createTextNode(').'));
       }
@@ -885,13 +1343,12 @@
       el.priceHintMax.textContent = formatCurrency(meta.priceRange.max);
 
       el.allergenChips.replaceChildren();
-      const allergenList = Array.isArray(meta.allergens) ? meta.allergens : [];
-      if (allergenList.length === 0) {
+      if (meta.allergens.length === 0) {
         el.allergenChips.appendChild(
           node('span', 'allergen-none', 'No allergen tags in this dataset.')
         );
       } else {
-        for (const a of allergenList) {
+        for (const a of meta.allergens) {
           const chip = node('button', 'chip', formatLabel(a));
           chip.type = 'button';
           chip.dataset.value = a;
@@ -918,11 +1375,12 @@
       el.openGroup.hidden = !meta.restaurantsLoaded;
 
       syncControlsFromState();
-      await fetchDishes();
+      renderResults();
     } catch (err) {
       showLoadError({
-        code: 'NETWORK_ERROR',
-        message: `Could not connect to the Dishes Explorer server: ${err.message}`,
+        code: err.code || 'LOAD_ERROR',
+        message: err.message || 'Could not load dishes.json.',
+        filePath: err.filePath || DISHES_CANDIDATES[0],
       });
     }
   }
