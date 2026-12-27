@@ -1,0 +1,312 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Dishes Explorer</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="header-inner">
+        <div class="brand">
+          <div class="brand-mark" aria-hidden="true">D</div>
+          <div>
+            <h1>Dishes Explorer</h1>
+            <p class="subtitle" id="dataset-subtitle">Loading dataset…</p>
+          </div>
+        </div>
+        <button type="button" class="btn btn-ghost" id="header-reset-btn">
+          Reset filters
+        </button>
+      </div>
+    </header>
+
+    <main class="container">
+      <div id="error-banner" class="error-banner" role="alert" hidden></div>
+
+      <section id="load-error-state" class="load-error-card" role="alert" hidden>
+        <div class="load-error-icon" aria-hidden="true">!</div>
+        <h2 id="load-error-title">Could not load dishes.json</h2>
+        <p id="load-error-message" class="load-error-message"></p>
+        <div class="load-error-meta" id="load-error-meta" hidden></div>
+        <div class="load-error-actions">
+          <button type="button" class="btn btn-primary" id="retry-load-btn">Retry loading</button>
+        </div>
+      </section>
+
+      <section id="validation-banner" class="validation-banner" role="status" hidden>
+        <div class="validation-banner-head">
+          <div>
+            <strong id="validation-summary"></strong>
+            <p class="validation-sub" id="validation-sub"></p>
+          </div>
+          <button type="button" class="link-btn" id="validation-toggle-btn" aria-expanded="false">
+            View details
+          </button>
+        </div>
+        <div id="validation-details" class="validation-details" hidden></div>
+      </section>
+
+      <div id="app-content">
+      <!-- Summary Stats -->
+      <section class="stats-grid" aria-label="Summary statistics">
+        <article class="stat-card">
+          <span class="stat-label">Matching Dishes</span>
+          <div class="stat-value" id="stat-count">—</div>
+          <div class="stat-sub" id="stat-restaurants">—</div>
+        </article>
+        <article class="stat-card">
+          <span class="stat-label">Average Price</span>
+          <div class="stat-value" id="stat-avg-price">—</div>
+          <div class="stat-sub" id="stat-price-range">—</div>
+        </article>
+        <article class="stat-card">
+          <span class="stat-label">Avg Rating &amp; Prep</span>
+          <div class="stat-value" id="stat-avg-rating">—</div>
+          <div class="stat-sub" id="stat-avg-prep">—</div>
+        </article>
+        <article class="stat-card">
+          <span class="stat-label">Jain-Friendly</span>
+          <div class="stat-value" id="stat-jain">—</div>
+          <div class="stat-sub" id="stat-allergen-free">—</div>
+        </article>
+      </section>
+
+      <!-- Diet breakdown bar -->
+      <section class="breakdown-bar" aria-label="Diet type breakdown">
+        <div class="breakdown-header">
+          <span class="breakdown-title">Diet mix (filtered)</span>
+          <div class="breakdown-legend" id="veg-legend"></div>
+        </div>
+        <div class="stacked-track" id="veg-track" role="img" aria-label="Veg, egg, and non-veg share">
+          <div class="seg seg-veg" id="seg-veg"></div>
+          <div class="seg seg-egg" id="seg-egg"></div>
+          <div class="seg seg-nonveg" id="seg-nonveg"></div>
+        </div>
+      </section>
+
+      <!-- Main layout -->
+      <div class="workspace">
+        <!-- Filters Sidebar -->
+        <aside class="filters-panel" aria-label="Search and filter dishes">
+          <div class="panel-header">
+            <div class="panel-title-group">
+              <h2>Filters</h2>
+              <span class="filter-badge" id="active-filter-badge" hidden>0</span>
+            </div>
+            <div class="panel-header-actions">
+              <button type="button" class="link-btn" id="panel-reset-btn">Clear all</button>
+              <button
+                type="button"
+                class="btn btn-ghost btn-sm mobile-filter-toggle"
+                id="mobile-filter-toggle"
+                aria-expanded="false"
+                aria-controls="filters-body"
+              >
+                Show filters
+              </button>
+            </div>
+          </div>
+
+          <div class="filters-body" id="filters-body">
+          <div class="filter-group">
+            <label for="search-input" class="filter-label">
+              Search dish or restaurant
+              <kbd class="kbd" aria-hidden="true">/</kbd>
+            </label>
+            <div class="search-wrap">
+              <input
+                type="search"
+                id="search-input"
+                class="input"
+                placeholder="e.g. dosa, biryani, Chaat Hub, R001…"
+                autocomplete="off"
+              />
+            </div>
+          </div>
+
+          <div class="filter-group">
+            <span class="filter-label">Diet</span>
+            <div class="segmented" role="group" aria-label="Filter by veg type" id="veg-group">
+              <button type="button" class="seg-btn is-active" data-value="all">All</button>
+              <button type="button" class="seg-btn" data-value="veg">
+                <span class="diet-dot dot-veg" aria-hidden="true"></span>Veg
+              </button>
+              <button type="button" class="seg-btn" data-value="egg">
+                <span class="diet-dot dot-egg" aria-hidden="true"></span>Egg
+              </button>
+              <button type="button" class="seg-btn" data-value="nonveg">
+                <span class="diet-dot dot-nonveg" aria-hidden="true"></span>Non-veg
+              </button>
+            </div>
+          </div>
+
+          <div class="filter-group">
+            <span class="filter-label">Jain-friendly</span>
+            <div class="segmented" role="group" aria-label="Filter by Jain-friendly" id="jain-group">
+              <button type="button" class="seg-btn is-active" data-value="all">Any</button>
+              <button type="button" class="seg-btn" data-value="true">Jain only</button>
+              <button type="button" class="seg-btn" data-value="false">Non-Jain</button>
+            </div>
+          </div>
+
+          <div class="filter-group">
+            <div class="filter-label-row">
+              <label for="max-price-range" class="filter-label">Max price (₹)</label>
+              <button type="button" class="link-btn" id="clear-price-btn" hidden>No limit</button>
+            </div>
+            <div class="price-controls">
+              <input type="range" id="max-price-range" min="0" max="1000" step="1" value="1000" />
+              <div class="price-number-wrap">
+                <span class="currency-prefix" aria-hidden="true">₹</span>
+                <input
+                  type="number"
+                  id="max-price-input"
+                  class="input input-sm"
+                  min="0"
+                  step="1"
+                  placeholder="Any"
+                  aria-label="Maximum price in rupees"
+                />
+              </div>
+            </div>
+            <div class="range-hints">
+              <span id="price-hint-min">₹0</span>
+              <span id="price-hint-max">₹1000</span>
+            </div>
+          </div>
+
+          <div class="filter-group">
+            <div class="filter-label-row">
+              <span class="filter-label">Allergens</span>
+              <div class="mode-toggle" role="group" aria-label="Allergen filter mode" id="allergen-mode">
+                <button type="button" class="mode-btn is-active" data-value="exclude">Exclude</button>
+                <button type="button" class="mode-btn" data-value="include">Contain</button>
+              </div>
+            </div>
+            <p class="filter-help" id="allergen-help">Hide dishes containing selected allergens.</p>
+            <div class="chip-grid" id="allergen-chips"></div>
+          </div>
+
+          <div class="filter-group" id="city-group">
+            <label for="city-select" class="filter-label">City</label>
+            <select id="city-select" class="input">
+              <option value="all">All cities</option>
+            </select>
+          </div>
+
+          <div class="filter-group" id="open-group">
+            <label class="checkbox-row">
+              <input type="checkbox" id="open-only-checkbox" />
+              <span>Open restaurants only</span>
+            </label>
+          </div>
+          </div>
+        </aside>
+
+        <!-- Results -->
+        <section class="results-area" aria-label="Dish results">
+          <div class="results-toolbar">
+            <div class="results-count" id="results-count">Loading dishes…</div>
+            <div class="toolbar-actions">
+              <label class="sr-only" for="sort-select">Sort dishes</label>
+              <select id="sort-select" class="input input-sm">
+                <option value="id_asc">Sort: Dish ID</option>
+                <option value="rating_desc">Rating: High to Low</option>
+                <option value="rating_asc">Rating: Low to High</option>
+                <option value="price_asc">Price: Low to High</option>
+                <option value="price_desc">Price: High to Low</option>
+                <option value="prep_asc">Prep time: Fastest first</option>
+                <option value="prep_desc">Prep time: Slowest first</option>
+                <option value="name_asc">Name: A to Z</option>
+              </select>
+
+              <label class="sr-only" for="page-size-select">Items per page</label>
+              <select id="page-size-select" class="input input-sm">
+                <option value="24">24 / page</option>
+                <option value="48">48 / page</option>
+                <option value="96">96 / page</option>
+              </select>
+
+              <div class="view-toggle" role="group" aria-label="View mode">
+                <button type="button" class="view-btn is-active" data-view="grid" id="view-grid-btn">Grid</button>
+                <button type="button" class="view-btn" data-view="table" id="view-table-btn">Table</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="active-filters" id="active-filters" hidden></div>
+
+          <div id="results-grid" class="dish-grid"></div>
+          <div id="results-table-wrap" class="table-wrap" hidden>
+            <table class="dish-table">
+              <thead>
+                <tr>
+                  <th>ID</th>
+                  <th>Dish</th>
+                  <th>Restaurant</th>
+                  <th>Diet</th>
+                  <th>Spice</th>
+                  <th>Allergens</th>
+                  <th class="num">Prep</th>
+                  <th class="num">Rating</th>
+                  <th class="num">Price</th>
+                </tr>
+              </thead>
+              <tbody id="results-table-body"></tbody>
+            </table>
+          </div>
+
+          <div id="empty-state" class="empty-state" hidden>
+            <h3>No dishes match these filters</h3>
+            <p>Try raising the max price, clearing an allergen exclusion, or broadening your search.</p>
+            <button type="button" class="btn btn-primary" id="empty-reset-btn">Reset all filters</button>
+          </div>
+
+          <nav class="pagination" id="pagination" aria-label="Pagination"></nav>
+        </section>
+      </div>
+
+      <!-- Data Notes -->
+      <section class="data-notes" id="data-notes" aria-label="Data notes and schema quirks">
+        <div class="data-notes-header">
+          <div>
+            <h2>Data Notes</h2>
+            <p class="data-notes-sub">Schema quirks and normalization details observed in <code>dishes.json</code>.</p>
+          </div>
+          <span class="data-notes-pill" id="data-notes-status">3,000 dishes audited</span>
+        </div>
+        <div class="data-notes-grid">
+          <div class="note-item">
+            <h3><code>spice_level</code> includes <code>0</code></h3>
+            <p id="note-spice">
+              Dataset notes describe a 1–5 scale, but values actually span <strong>0–5</strong> (430 dishes have <code>spice_level: 0</code>).
+            </p>
+          </div>
+          <div class="note-item">
+            <h3>Normalized restaurant info</h3>
+            <p>
+              <code>dishes.json</code> stores only <code>restaurant_id</code> (<code>R001</code>–<code>R120</code>). Names, cities, cuisines, and open status are joined from <code>restaurants.json</code>; raw <code>description</code> fields are omitted because dataset notes flag prompt injections.
+            </p>
+          </div>
+          <div class="note-item">
+            <h3>Empty <code>allergens</code> arrays</h3>
+            <p id="note-allergens">
+              875 dishes have <code>allergens: []</code> and are shown as <em>No listed allergens</em>. Values use snake_case (e.g., <code>tree_nut</code>).
+            </p>
+          </div>
+          <div class="note-item">
+            <h3>Shared names &amp; field conventions</h3>
+            <p>
+              Dish IDs (<code>D0001</code>–<code>D3000</code>) are unique, while all 3,000 rows share 230 unique names across restaurants. <code>veg_type</code> uses <code>"nonveg"</code> (no hyphen), <code>price</code> is integer INR without a currency field, and <code>prep_minutes</code> is integer minutes (10–30).
+            </p>
+          </div>
+        </div>
+      </section>
+      </div>
+    </main>
+
+    <script src="/app.js"></script>
+  </body>
+</html>
